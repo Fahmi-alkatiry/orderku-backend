@@ -1,0 +1,106 @@
+// Generator Client Prisma
+generator client {
+  provider = "prisma-client-js"
+}
+
+// Koneksi Database
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// --- MODEL DATA (Schema Multi-tenant) ---
+
+// 1. Model Tenant (Restoran)
+model Restaurant {
+  id            Int       @id @default(autoincrement())
+  name          String
+  slug          String    @unique // URL identifier: cafe-senja
+  email         String    @unique // Login Admin
+  password      String    // Hash Bcrypt
+  address       String?
+  logoUrl       String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Relasi
+  products      Product[]
+  orders        Order[]
+  tables        Table[]
+
+  @@map("restaurants")
+}
+
+// 2. Model Meja
+model Table {
+  id            Int       @id @default(autoincrement())
+  restaurantId  Int
+  tableNumber   String
+  qrCodeUrl     String?
+  
+  restaurant    Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  
+  @@unique([restaurantId, tableNumber]) // Mencegah nomor meja kembar di satu resto
+  @@map("tables")
+}
+
+// 3. Model Produk (Menu)
+model Product {
+  id            Int       @id @default(autoincrement())
+  restaurantId  Int
+  name          String
+  description   String?   @db.Text
+  price         Decimal   @db.Decimal(10, 2)
+  image         String?
+  category      String    // Makanan, Minuman, Snack
+  // Simpan opsi tersedia: [{"name": "Telur", "price": 3000}, {"name": "Keju", "price": 2000}]
+  addons        Json? 
+  isAvailable   Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  
+  restaurant    Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  orderItems    OrderItem[]
+
+  @@map("products")
+}
+
+// Enum Status Pesanan
+enum OrderStatus {
+  PENDING     // Pesanan masuk, belum bayar
+  PAID        // Sudah bayar, sedang disiapkan
+  COMPLETED   // Selesai disajikan
+  CANCELLED   // Dibatalkan
+}
+
+// 4. Model Pesanan (Header)
+model Order {
+  id            Int         @id @default(autoincrement())
+  restaurantId  Int
+  tableNumber   String
+  customerName  String
+  totalAmount   Decimal     @db.Decimal(10, 2)
+  status        OrderStatus @default(PENDING)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  restaurant    Restaurant  @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  items         OrderItem[]
+
+  @@map("orders")
+}
+
+// 5. Model Detail Pesanan (Items)
+model OrderItem {
+  id        Int     @id @default(autoincrement())
+  orderId   Int
+  productId Int
+  addons    Json?  
+  quantity  Int
+  price     Decimal @db.Decimal(10, 2) // Simpan harga saat transaksi terjadi
+  subtotal  Decimal @db.Decimal(10, 2)
+
+  order     Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product   Product @relation(fields: [productId], references: [id])
+
+  @@map("order_items")
+}
